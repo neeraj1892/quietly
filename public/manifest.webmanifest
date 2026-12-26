@@ -1,13 +1,14 @@
 {
-  "name": "Quietly — Personal Wellness",
+  "name": "Quietly — Personal Operating System",
   "short_name": "Quietly",
-  "description": "A private space for daily clarity, spiritual practice and steady progress.",
+  "description": "A private space for a calmer mind, intentional days and steady habits.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6f5f0",
-  "theme_color": "#f6f5f0",
+  "background_color": "#f6f6f1",
+  "theme_color": "#f6f6f1",
+  "categories": ["lifestyle", "productivity", "health"],
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

@@ -1,83 +1,114 @@
-# Quietly — private personal dashboard
+# Quietly 2.1
 
-Quietly is a single-user, installable Progressive Web App for daily planning, spiritual practice, wellbeing check-ins, task tracking, reminders and journaling. It can sync between your computer and phone through a private Supabase project.
+Quietly is a personal, mobile-friendly PWA for daily planning, spiritual practice, mental resets and weekly reflection.
 
-## Privacy and sync model
+## Cost-conscious architecture
 
-- The app has no public sign-up screen. Create your one account manually in Supabase Authentication → Users.
-- The browser signs in with your email and password.
-- Your entries are encrypted in the browser with AES-GCM before upload. The vault passphrase is separate from your account password and is never sent to Supabase.
-- The encryption key is derived with PBKDF2-SHA256 (310,000 iterations). The vault passphrase is required on each new device/browser.
-- Supabase stores only the encrypted vault and a timestamp. Row Level Security restricts access to the authenticated account's own row.
-- An encrypted local copy is kept in browser storage for offline use. Sync resumes when the device reconnects.
-- Day plans, task completion, recurring practice reminders and notification preferences are included in the same encrypted vault. No additional database table or SQL migration is needed for these app updates.
-- The app checks for updates from another device every 12 seconds and when the app regains focus.
+- **Vercel:** hosts the static PWA. The project uses a standard Vite build.
+- **Supabase:** authentication and encrypted vault storage only. It syncs your private app data between devices.
+- **Notifications:** browser-native local notifications. No Supabase Edge Function, Supabase Cron, VAPID keys, notification database tables, third-party push provider or paid scheduler is used.
 
-**Important:** The vault passphrase cannot be reset or recovered. Keep it in a trusted password manager. If it is lost, the cloud copy cannot be decrypted. Exported JSON backups are plaintext; protect them accordingly. This is client-side encryption, but it does not protect an already-unlocked device from someone who can use that browser session.
+Reminder schedules and task reminders are stored inside the encrypted vault, so settings sync between your devices. Each device independently checks those schedules while Quietly is running and has browser notification permission. Enable notifications separately on each device.
 
-## 1. Create your private Supabase project
+**Important limitation:** browser timers are not reliable after you fully close Quietly or the browser. A background tab or mobile operating system may pause the app to save battery. This free version therefore cannot guarantee a reminder when the app is closed or suspended. Reliable closed-app push notifications require a push sender/server or an external push service.
 
-1. Create a project at https://supabase.com/dashboard.
-2. In the project, open **SQL Editor** and run the contents of `supabase/schema.sql`.
-3. Open **Authentication → Users** and add your own email/password user. Confirm the user if the dashboard offers that option.
-4. In **Authentication** settings, turn off public sign-ups / new user registrations. Only keep the account you created.
-5. Open **Project Settings → API** (or the API Keys page) and copy the Project URL and the publishable key (or legacy anon key). Never use a `service_role` or secret key in this frontend app.
+## 1. Reuse your existing Supabase project
 
-## 2. Configure locally
+You do not need another Supabase project. Keep your existing project URL, publishable/anon key, authentication user and encrypted vault passphrase.
 
-```bash
-cp .env.example .env.local
-```
+For a new Supabase project only:
 
-Edit `.env.local`:
+1. Create a project at <https://supabase.com/dashboard>.
+2. In SQL Editor, run `supabase/schema.sql`.
+3. In Authentication → Users, create your one user and disable public sign-ups.
+
+For your existing project, if the previous Quietly version is already syncing and your encrypted vault exists, **do not drop, recreate or overwrite `quietly_vaults`**. This version continues to use that same table and existing account. You do not need to re-run SQL just to remove notification functionality.
+
+### Optional cleanup of the previous notification setup
+
+If you previously ran the old push-enabled schema or scheduler SQL, you can run `supabase/cleanup-old-push.sql` once in Supabase SQL Editor. It removes only Quietly's old push tables, function and named Cron job. It does not touch `quietly_vaults` or your encrypted vault data. If you never set up the old scheduler, you can skip this cleanup.
+
+You can also delete the old `quietly-push` Edge Function from Supabase → Edge Functions if you deployed it previously. It is not called by this version.
+
+## 2. Configure the local environment
+
+Copy `.env.example` to `.env.local` and enter your existing project details:
 
 ```env
 VITE_SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
 ```
 
-Then run:
+Use the publishable key (or legacy anon key), never a Supabase secret/service-role key in the browser.
+
+Install and run locally:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the local URL shown by Vite. Sign in with your Supabase account. On the first device, choose a vault passphrase of at least 10 characters. On your phone and every additional browser, sign in with the same account and enter the same vault passphrase.
-
 ## 3. Deploy to Vercel
 
-1. Push this project to a private GitHub repository and import that repository into Vercel, or deploy from the project folder using the Vercel CLI.
-2. In Vercel → Project → **Settings → Environment Variables**, add:
+1. Push this project to your private GitHub repository, or import the extracted folder through your normal Git workflow.
+2. In <https://vercel.com/dashboard>, import the repository.
+3. Use these build settings:
+   - Framework: **Vite**
+   - Install command: `npm install`
+   - Build command: `npm run build`
+   - Output directory: `dist`
+4. In Vercel → Project → Settings → Environment Variables, add only:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-3. Add them to Production and Preview as needed, then redeploy.
-4. Open the deployed HTTPS URL on your computer and sign in. Create the vault passphrase if this is the first device.
-5. Open the same URL on your phone, sign in, and unlock with the same vault passphrase.
+5. Deploy.
+6. Open the HTTPS URL, sign in with your existing Supabase email/password, and unlock your existing vault with the same passphrase.
 
-Do not commit `.env.local` to GitHub. The `.gitignore` already excludes it. Do not place a Supabase `service_role` key in Vercel environment variables for this frontend app; the publishable/anon key is used with the RLS policies.
+Do not configure `VITE_WEB_PUSH_PUBLIC_KEY`, VAPID secrets, Cron, Edge Functions or a notification provider. They are not part of this version.
 
-## 4. Install on your phone
+## 4. Enable local browser notifications
 
-- **iPhone:** Open the deployed site in Safari → Share → Add to Home Screen.
-- **Android:** Open the deployed site in Chrome → browser menu → Install app / Add to Home screen.
+1. Open Quietly on the device you want to receive reminders on.
+2. Open Settings & reminders.
+3. Choose **Enable on this device** and allow the browser permission.
+4. Tap **Test this device** to confirm that the browser can display a notification.
+5. Turn on **Deliver scheduled reminders** and choose your reminder times.
+6. Create task reminders in Planner by setting a time and enabling “Remind me”.
 
-The service worker caches the app shell for reopening; your encrypted local copy remains available offline after the vault has been unlocked on that device. Cloud changes sync once connectivity returns.
+Permission is device-specific. Repeat these steps on your computer and your phone. Your reminder schedules are encrypted with your vault and sync through Supabase; the actual reminder check runs locally on each device. If both devices are open at the due time, both may notify you.
 
-## Day planner and reminders
+### Install on a phone
 
-- Open the **Planner** tab to add dated tasks, set a time, mark them complete, and review the three priorities shared with the Today page. Task progress appears in My progress.
-- In **Daily practice reminders**, choose reminders and times for habits such as breathing, Om chanting, quiet sitting, movement and other tracked practices. A reminder for a custom planner task is scheduled at the task time when **Remind me** is selected.
-- Enable browser notifications from the Planner tab on each device. Use **Send test** to confirm that the current device can display a notification. The app stores reminder settings in the encrypted vault, so they sync with your other signed-in devices; browser notification permission is device-specific and must be granted separately on each device.
-- **Notification limitation:** this version checks reminder times while Quietly is running. Browsers and mobile operating systems may throttle timers in background tabs, and no notification is guaranteed when the app/browser is fully closed. Reliable closed-app reminders require Web Push subscriptions plus a server-side scheduler/push service, which is not included in this frontend-only update.
-- If you install Quietly on a phone, open it after deployment, grant notifications, and keep it available during times you expect reminders. On iPhone, install the site to the Home Screen and grant notification permission from that installed web app where the platform offers it.
+**iPhone:** Open the deployment in Safari → Share → Add to Home Screen → Add. Open Quietly from its Home Screen icon, then enable notifications from Settings & reminders.
 
-## Sync behaviour
+**Android:** Open the HTTPS deployment in Chrome → Install app (or Add to Home Screen). Open the installed app, then enable notifications.
 
-Planner tasks, habit reminder times, check-ins and journal entries are part of the same encrypted snapshot. Each change is encrypted and saved locally after a short pause, then uploaded to the vault. Other devices check for cloud changes approximately every 12 seconds and when brought to the foreground. The app uses a single-vault, last-write-wins model for simultaneous edits. Avoid editing the same daily entry on two devices at the exact same time; the most recently saved full snapshot will win.
+## 5. How local reminders work
+
+- The app checks reminder times every 15 seconds while it is running.
+- Routine reminders respect configured quiet hours. Explicit task reminders are treated as intentional and may appear during quiet hours.
+- A local per-browser history prevents the same reminder from repeating on every check.
+- The service worker displays persistent browser notifications and handles notification clicks.
+- No task titles, notes or reminder schedule metadata are sent to a notification service.
+
+## Privacy and sync
+
+- The browser encrypts your personal vault with AES-GCM before uploading it to Supabase.
+- The vault passphrase is separate from the Supabase account password and is never sent to Supabase.
+- The key is derived with PBKDF2-SHA256 (310,000 iterations). Use the same vault passphrase on each device.
+- Supabase stores the encrypted vault only. It does not receive a separate notification schedule or push subscription from this app.
+- A local encrypted cache supports offline use. Cloud changes are checked periodically and when the app regains focus.
+- Cross-device vault sync is a single-snapshot, last-write-wins model. Avoid editing the same item on two devices at exactly the same time.
+- Exported JSON backups are plaintext. Protect them carefully. The vault passphrase cannot be recovered.
 
 ## Scripts
 
-- `npm run dev` — local development server
+- `npm run dev` — local Vite development server
 - `npm run build` — production build
 - `npm run preview` — preview the production build
+
+## Limitations
+
+- Local reminders require Quietly to be running. Browser/OS background throttling can delay or suppress reminders after the page is backgrounded, and reminders are not delivered when the app is fully closed.
+- Browser notification permission must be granted separately on each device.
+- The app's cloud sync is a last-write-wins encrypted snapshot, not field-level conflict resolution.
+- Insights record your own observations; they do not diagnose conditions or establish that habits caused changes.
