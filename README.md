@@ -1,6 +1,6 @@
 # Quietly — private personal dashboard
 
-Quietly is a single-user, installable Progressive Web App for daily planning, spiritual practice, wellbeing check-ins and journaling. It can sync between your computer and phone through a private Supabase project.
+Quietly is a single-user, installable Progressive Web App for daily planning, spiritual practice, wellbeing check-ins, task tracking, reminders and journaling. It can sync between your computer and phone through a private Supabase project.
 
 ## Privacy and sync model
 
@@ -10,6 +10,7 @@ Quietly is a single-user, installable Progressive Web App for daily planning, sp
 - The encryption key is derived with PBKDF2-SHA256 (310,000 iterations). The vault passphrase is required on each new device/browser.
 - Supabase stores only the encrypted vault and a timestamp. Row Level Security restricts access to the authenticated account's own row.
 - An encrypted local copy is kept in browser storage for offline use. Sync resumes when the device reconnects.
+- Day plans, task completion, recurring practice reminders and notification preferences are included in the same encrypted vault. No additional database table or SQL migration is needed for these app updates.
 - The app checks for updates from another device every 12 seconds and when the app regains focus.
 
 **Important:** The vault passphrase cannot be reset or recovered. Keep it in a trusted password manager. If it is lost, the cloud copy cannot be decrypted. Exported JSON backups are plaintext; protect them accordingly. This is client-side encryption, but it does not protect an already-unlocked device from someone who can use that browser session.
@@ -63,9 +64,17 @@ Do not commit `.env.local` to GitHub. The `.gitignore` already excludes it. Do n
 
 The service worker caches the app shell for reopening; your encrypted local copy remains available offline after the vault has been unlocked on that device. Cloud changes sync once connectivity returns.
 
+## Day planner and reminders
+
+- Open the **Planner** tab to add dated tasks, set a time, mark them complete, and review the three priorities shared with the Today page. Task progress appears in My progress.
+- In **Daily practice reminders**, choose reminders and times for habits such as breathing, Om chanting, quiet sitting, movement and other tracked practices. A reminder for a custom planner task is scheduled at the task time when **Remind me** is selected.
+- Enable browser notifications from the Planner tab on each device. Use **Send test** to confirm that the current device can display a notification. The app stores reminder settings in the encrypted vault, so they sync with your other signed-in devices; browser notification permission is device-specific and must be granted separately on each device.
+- **Notification limitation:** this version checks reminder times while Quietly is running. Browsers and mobile operating systems may throttle timers in background tabs, and no notification is guaranteed when the app/browser is fully closed. Reliable closed-app reminders require Web Push subscriptions plus a server-side scheduler/push service, which is not included in this frontend-only update.
+- If you install Quietly on a phone, open it after deployment, grant notifications, and keep it available during times you expect reminders. On iPhone, install the site to the Home Screen and grant notification permission from that installed web app where the platform offers it.
+
 ## Sync behaviour
 
-Each change is encrypted and saved locally after a short pause, then uploaded to the vault. Other devices check for cloud changes approximately every 12 seconds and when brought to the foreground. The app uses a single-vault, last-write-wins model for simultaneous edits. Avoid editing the same daily entry on two devices at the exact same time; the most recently saved full snapshot will win.
+Planner tasks, habit reminder times, check-ins and journal entries are part of the same encrypted snapshot. Each change is encrypted and saved locally after a short pause, then uploaded to the vault. Other devices check for cloud changes approximately every 12 seconds and when brought to the foreground. The app uses a single-vault, last-write-wins model for simultaneous edits. Avoid editing the same daily entry on two devices at the exact same time; the most recently saved full snapshot will win.
 
 ## Scripts
 

@@ -3,3 +3,82 @@
 @media(max-width:900px){.sidebar{width:215px;flex-basis:215px}.checkin-grid{grid-template-columns:repeat(2,1fr)}.sun-art{width:130px;min-width:130px;height:125px}.welcome-row h1{font-size:39px}}
 @media(max-width:680px){.app-shell{display:block}.sidebar{display:none}.topbar{height:58px;padding:0 16px}.mobile-brand{display:flex}.mobile-brand b{font-size:16px}.top-date{display:none}.top-actions{margin-left:auto}.privacy-button,.sync-pill{padding:7px 9px;font-size:10px}.page-wrap{padding:29px 17px 42px}.welcome-row{margin:4px 0 25px}.welcome-row h1{font-size:35px}.subhead{font-size:11px;max-width:320px}.sun-art{width:80px;min-width:80px;height:88px;border-radius:28px;gap:5px}.sun-circle{width:42px;height:42px}.sun-circle svg{width:25px}.sun-art span{font-size:6px;letter-spacing:.08em}.summary-grid{gap:9px;margin-bottom:30px}.summary-card{padding:15px;min-height:135px}.quote-card p{font-size:14px}.progress-number{font-size:31px}.practice-grid{grid-template-columns:1fr;gap:8px}.practice-card{min-height:70px}.practice-meta small{font-size:8px}.checkin-grid{gap:8px}.scale-card{padding:12px 10px}.extra-row{grid-template-columns:1fr 1fr}.extra-row label:first-child{grid-column:1/-1}.reflection-prompts{grid-template-columns:1fr}.journal-card,.priorities-card{padding:16px}.section-heading h2{font-size:21px}.page-intro h1{font-size:35px}.metric-grid{gap:7px}.metric-card{padding:12px}.metric-card span{font-size:9px}.metric-card b{font-size:24px}.metric-card small{font-size:8px}.averages-grid{grid-template-columns:1fr 1fr}.week-chart{gap:8px;padding-left:10px;padding-right:10px}.gate-shell{padding:15px}.gate-card{padding:27px 22px;border-radius:17px}.gate-card h1{font-size:30px}.footer{font-size:7px}.modal{padding:17px}.setting-row{align-items:flex-start;flex-direction:column}.setting-row select{width:100%}}
 @media(max-width:380px){.welcome-row h1{font-size:31px}.sun-art{display:none}.summary-grid{grid-template-columns:1fr}.topbar{padding:0 11px}.privacy-button span,.sync-pill span{display:none}.extra-row{grid-template-columns:1fr}.extra-row label:first-child{grid-column:auto}}
+
+/* Day planner, reminder controls and mobile navigation */
+.mobile-nav{display:none}
+.planner-intro{margin-bottom:22px}
+.planner-day-switch{margin-bottom:18px}
+.planner-overview{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 20px;margin-bottom:30px;background:#e8eee4;border:1px solid #dfe8db;border-radius:14px}
+.planner-overview>div:first-child{min-width:0;flex:1}
+.planner-count{font-family:Georgia,'Times New Roman',serif;font-size:28px;color:#45684a;margin:5px 0 10px}
+.planner-count span{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#829080}
+.planner-date-chip{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:10px;background:#f7f8f3;color:#668269;font-size:10px;max-width:48%}
+.planner-date-chip span{line-height:1.4}
+.task-composer{display:grid;grid-template-columns:minmax(150px,1fr) 130px auto auto;align-items:end;gap:10px;padding:16px;background:#efeee6;border-radius:14px;margin-bottom:13px}
+.task-composer label{display:flex;flex-direction:column;gap:7px;font-size:10px;font-weight:600;color:#6e796d}
+.task-composer input[type=text],.task-composer input:not([type]){width:100%;min-width:0;border:1px solid #e1e5db;background:#fbfbf8;border-radius:9px;padding:10px 11px;color:#4d5b50;outline:none;font-size:11px}
+.task-composer input[type=time]{width:100%;min-width:0;border:1px solid #e1e5db;background:#fbfbf8;border-radius:9px;padding:9px 10px;color:#4d5b50;outline:none;font-size:11px}
+.task-composer input:focus{border-color:#9ab39a;box-shadow:0 0 0 3px #e8efe5}
+.task-composer .task-reminder-option{flex-direction:row;align-items:center;gap:7px;min-height:37px;white-space:nowrap;font-weight:500;color:#7b8678}
+.task-reminder-option input,.reminder-toggle input{accent-color:#6f936f}
+.task-composer .primary-button{min-height:37px;white-space:nowrap}
+.planner-task-list{display:grid;gap:8px}
+.planner-task{display:flex;align-items:center;gap:12px;padding:13px 14px;background:#fbfbf8;border:1px solid #e7e8df;border-radius:12px;min-width:0}
+.task-check{width:24px;height:24px;flex:0 0 24px;border:1px solid #d7dfd4;background:#f6f7f2;border-radius:50%;display:grid;place-items:center;color:white;padding:0}
+.task-check.checked{background:#789b79;border-color:#789b79}
+.planner-task-copy{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
+.planner-task-copy b{font-size:12px;color:#536253;overflow-wrap:anywhere}
+.planner-task-copy span{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px;color:#99a094}
+.task-delete{border:0;background:transparent;color:#a7afa3;padding:6px;border-radius:7px}
+.task-delete:hover{background:#f5e9e5;color:#a65f4d}
+.planner-task.task-done .planner-task-copy b{text-decoration:line-through;color:#9ba397}
+.planner-empty{padding:28px}
+.planner-priorities{margin-top:2px}
+.reminder-section{padding:20px;background:#fbfbf8;border:1px solid #e7e8df;border-radius:15px}
+.reminder-section .section-heading{align-items:flex-start}
+.reminder-section .section-heading>svg{color:#81927b;flex:0 0 auto;margin-top:5px}
+.reminder-section .section-intro{margin:6px 0 0;max-width:540px}
+.notification-control{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 14px;background:#f0f2eb;border-radius:11px;margin-bottom:12px}
+.notification-control-copy{min-width:0;display:flex;flex-direction:column;gap:4px}
+.notification-control-copy b{font-size:11px;color:#566756}
+.notification-control-copy span{font-size:10px;color:#8e988b;line-height:1.5}
+.notification-control .primary-button,.notification-control .secondary-button{flex:0 0 auto;white-space:nowrap}
+.practice-reminder-list{display:grid;gap:0}
+.practice-reminder-row{display:grid;grid-template-columns:minmax(0,1fr) 58px 105px;align-items:center;gap:12px;padding:11px 3px;border-bottom:1px solid #eef0e9}
+.practice-reminder-row:last-child{border-bottom:0}
+.reminder-practice{display:flex;align-items:center;gap:10px;min-width:0}
+.reminder-practice .practice-icon{width:32px;height:32px;flex-basis:32px}
+.reminder-practice>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.reminder-practice b{font-size:11px;color:#596759}
+.reminder-practice small{font-size:9px;color:#9aa196;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reminder-toggle{display:flex;align-items:center;justify-content:flex-end;gap:5px;color:#8b9689;font-size:9px}
+.reminder-time{width:100%;padding:7px 8px;border:1px solid #e2e6dd;background:#f8f9f5;border-radius:8px;color:#596759;font-size:10px}
+.reminder-time:disabled{opacity:.4}
+.notification-limitation{margin:13px 0 0;padding:11px 12px;background:#f5f2e9;border-radius:9px;color:#8e8877;font-size:9px;line-height:1.65}
+@media(max-width:900px){.task-composer{grid-template-columns:minmax(0,1fr) 120px auto}.task-composer .primary-button{grid-column:1/-1;justify-self:start}.task-composer .task-reminder-option{justify-content:flex-start}}
+@media(max-width:680px){
+  .page-wrap{padding-bottom:100px}
+  .mobile-nav{position:fixed;z-index:15;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#fbfbf8;border-top:1px solid #e5e8df;box-shadow:0 -7px 25px #2d3b2b0b}
+  .mobile-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;border:0;border-radius:9px;background:transparent;color:#899387;padding:5px 2px;font-size:9px}
+  .mobile-nav button.active{background:#eaf0e7;color:#527655;font-weight:700}
+  .planner-overview{padding:15px;align-items:flex-start}
+  .planner-date-chip{max-width:42%;padding:8px;font-size:9px}
+  .planner-count{font-size:25px}
+  .task-composer{grid-template-columns:minmax(0,1fr) 105px;gap:10px;padding:13px}
+  .task-composer .task-reminder-option{grid-column:1;min-height:30px}
+  .task-composer .primary-button{grid-column:2;grid-row:2;justify-self:stretch;padding:9px 10px}
+  .notification-control{align-items:flex-start;flex-direction:column}
+  .notification-control .primary-button,.notification-control .secondary-button{width:100%}
+  .practice-reminder-row{grid-template-columns:minmax(0,1fr) 48px 90px;gap:8px}
+  .reminder-section{padding:15px}
+  .reminder-practice small{max-width:170px}
+}
+@media(max-width:380px){
+  .practice-reminder-row{grid-template-columns:minmax(0,1fr) 42px 82px;gap:6px}
+  .reminder-practice{gap:7px}
+  .reminder-practice .practice-icon{width:28px;height:28px;flex-basis:28px}
+  .reminder-toggle{font-size:8px}
+}
+
+.notification-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.notification-actions button{white-space:nowrap}
+@media(max-width:680px){.notification-actions{width:100%}.notification-actions button{flex:1}}

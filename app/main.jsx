@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import {
-  Activity, BookOpen, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight,
-  Cloud, CloudOff, Download, Flame, Heart, KeyRound, Leaf, LockKeyhole, LogOut,
-  Moon, Plus, Settings2, ShieldCheck, Sparkles, Sun, Target, Trash2, TrendingUp,
-  Upload, Wind, X, RefreshCw, AlertCircle
+  Activity, BookOpen, CalendarDays, CalendarCheck, Bell, Check, CheckCircle2,
+  ChevronLeft, ChevronRight, Clock3, Cloud, CloudOff, Download, Flame, Heart,
+  KeyRound, Leaf, ListChecks, LockKeyhole, LogOut, Moon, Plus, Settings2,
+  ShieldCheck, Sparkles, Sun, Target, Trash2, TrendingUp, Upload, Wind, X,
+  RefreshCw, AlertCircle
 } from 'lucide-react';
 import './styles.css';
 
@@ -18,7 +19,7 @@ const supabase = SUPABASE_URL && SUPABASE_ANON_KEY ? createClient(SUPABASE_URL, 
 
 const todayKey = () => new Date().toLocaleDateString('en-CA');
 const dateLabel = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-const defaultState = { entries: {}, goals: { omTarget: 30 }, notes: [], settings: { name: 'My space' } };
+const defaultState = { entries: {}, goals: { omTarget: 30 }, notes: [], reminders: { practices: {} }, settings: { name: 'My space', notificationsEnabled: false } };
 const practices = [
   { id: 'breathing', title: 'Deep breathing', detail: 'Gentle, unforced breathing', target: '5 min', icon: Wind },
   { id: 'om', title: 'Om chanting', detail: 'Chant aloud, comfortably', target: '30 min', icon: Sparkles },
@@ -29,7 +30,7 @@ const practices = [
   { id: 'giving', title: 'Daan / seva', detail: 'Wednesday: Budh · Saturday: Shani', target: 'When applicable', icon: Leaf },
   { id: 'bayleaf', title: 'Bay leaf ritual', detail: 'Optional personal ritual; burn safely', target: '2 leaves', icon: Flame },
 ];
-const emptyEntry = () => ({ checks: {}, omMinutes: 0, breathingMinutes: 0, mood: 3, peace: 3, focus: 3, overthinking: 3, arguments: 0, gratitude: '', reflection: '', priorities: ['', '', ''] });
+const emptyEntry = () => ({ checks: {}, omMinutes: 0, breathingMinutes: 0, mood: 3, peace: 3, focus: 3, overthinking: 3, arguments: 0, gratitude: '', reflection: '', priorities: ['', '', ''], plannerTasks: [] });
 
 function parseStored(key) {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : null; } catch { return null; }
@@ -37,7 +38,7 @@ function parseStored(key) {
 function localCacheKey(userId) { return `${CACHE_PREFIX}${userId}`; }
 function hasMeaningfulData(state) {
   if (!state) return false;
-  return Object.keys(state.entries || {}).length > 0 || (state.notes || []).length > 0 || Number(state.goals?.omTarget || 30) !== 30;
+  return Object.keys(state.entries || {}).length > 0 || (state.notes || []).length > 0 || Object.keys(state.reminders?.practices || {}).length > 0 || Number(state.goals?.omTarget || 30) !== 30;
 }
 function mergeLegacy(remoteState, legacyState) {
   if (!legacyState || !hasMeaningfulData(legacyState)) return remoteState || defaultState;
@@ -51,6 +52,7 @@ function mergeLegacy(remoteState, legacyState) {
     notes: [...notes.values()].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))),
     goals: { ...(remote.goals || {}), ...(legacyState.goals || {}) },
     settings: { ...(remote.settings || {}), ...(legacyState.settings || {}) },
+    reminders: { ...(remote.reminders || {}), ...(legacyState.reminders || {}), practices: { ...(remote.reminders?.practices || {}), ...(legacyState.reminders?.practices || {}) } },
   };
 }
 
@@ -95,7 +97,7 @@ async function decryptState(vault, passphrase) {
   const key = await deriveEncryptionKey(passphrase, salt);
   const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(vault.iv) }, key, fromBase64(vault.ciphertext));
   const parsed = JSON.parse(decoder.decode(clear));
-  return { state: { ...defaultState, ...parsed }, key, saltString: vault.salt };
+  return { state: { ...defaultState, ...parsed, reminders: { ...defaultState.reminders, ...(parsed.reminders || {}), practices: { ...(parsed.reminders?.practices || {}) } }, settings: { ...defaultState.settings, ...(parsed.settings || {}) } }, key, saltString: vault.salt };
 }
 
 function App() {
@@ -117,6 +119,7 @@ function App() {
   const [toast, setToast] = useState('');
   const [syncStatus, setSyncStatus] = useState('offline');
   const [syncDetail, setSyncDetail] = useState('');
+  const [notificationPermission, setNotificationPermission] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
   const keyRef = useRef(null);
   const saltRef = useRef('');
   const lastSyncedAtRef = useRef(0);
@@ -126,12 +129,42 @@ function App() {
   const saveTimerRef = useRef(null);
   const toastTimerRef = useRef(null);
   const handledUserIdRef = useRef(null);
+  const notificationCheckRef = useRef(null);
 
   const notify = useCallback((msg) => {
     setToast(msg);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToast(''), 2600);
   }, []);
+
+  const enableNotifications = async () => {
+    if (!('Notification' in window)) { setNotificationPermission('unsupported'); notify('This browser does not support notifications'); return; }
+    let permission = Notification.permission;
+    if (permission === 'default') permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+    if (permission === 'granted') {
+      setData((prev) => ({ ...prev, settings: { ...prev.settings, notificationsEnabled: true } }));
+      notify('Reminders are enabled on this device');
+    } else if (permission === 'denied') notify('Allow notifications for Quietly in your browser settings');
+  };
+
+  const toggleNotifications = async () => {
+    if (notificationPermission === 'granted') {
+      setData((prev) => ({ ...prev, settings: { ...prev.settings, notificationsEnabled: !prev.settings?.notificationsEnabled } }));
+      notify(data.settings?.notificationsEnabled ? 'Reminders paused' : 'Reminders enabled');
+      return;
+    }
+    await enableNotifications();
+  };
+
+  const sendTestNotification = async () => {
+    if (notificationPermission !== 'granted' || !('serviceWorker' in navigator)) return;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      await registration.showNotification('Quietly · Test reminder', { body: 'Notifications are working on this device.', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'quietly-test-notification' });
+      notify('Test notification sent');
+    } catch { notify('Could not show a test notification on this device'); }
+  };
 
   const prepareSignedInUser = useCallback(async (signedInUser) => {
     setStage('loading');
@@ -337,7 +370,73 @@ function App() {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   }, []);
 
-  const entry = data.entries[day] || emptyEntry();
+  const checkDueReminders = useCallback(async () => {
+    if (stage !== 'app' || !user || !data.settings?.notificationsEnabled || notificationPermission !== 'granted') return;
+    if (!('serviceWorker' in navigator)) return;
+    const now = new Date();
+    const today = todayKey();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const todaysEntry = { ...emptyEntry(), ...(data.entries?.[today] || {}) };
+    const due = [];
+    Object.entries(data.reminders?.practices || {}).forEach(([practiceId, reminder]) => {
+      if (!reminder?.enabled || !reminder.time || todaysEntry.checks?.[practiceId]) return;
+      const [hour, minute] = reminder.time.split(':').map(Number);
+      const at = hour * 60 + minute;
+      if (Number.isFinite(at) && nowMinutes >= at && nowMinutes < at + 2) {
+        const practice = practices.find((p) => p.id === practiceId);
+        if (practice) due.push({ id: `practice-${practiceId}`, title: practice.title, body: 'A gentle reminder for your daily practice.' });
+      }
+    });
+    (todaysEntry.plannerTasks || []).forEach((task) => {
+      if (!task.reminderEnabled || !task.reminderTime || task.done) return;
+      const [hour, minute] = task.reminderTime.split(':').map(Number);
+      const at = hour * 60 + minute;
+      if (Number.isFinite(at) && nowMinutes >= at && nowMinutes < at + 2) {
+        due.push({ id: `task-${task.id}`, title: task.title || 'Your planned task', body: 'It is time for something you planned to do.' });
+      }
+    });
+    if (!due.length) return;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      for (const reminder of due) {
+        const dedupeKey = `quietly-notified:${user.id}:${today}:${reminder.id}`;
+        if (localStorage.getItem(dedupeKey)) continue;
+        localStorage.setItem(dedupeKey, String(Date.now()));
+        await registration.showNotification(`Quietly · ${reminder.title}`, {
+          body: reminder.body,
+          icon: '/icon-192.png',
+          badge: '/icon-192.png',
+          tag: `${today}-${reminder.id}`,
+          data: { url: '/' },
+          renotify: false,
+        });
+      }
+    } catch {
+      // Notification support varies by browser and installed-PWA mode.
+    }
+  }, [data, notificationPermission, stage, user]);
+
+  useEffect(() => {
+    if (stage !== 'app' || !user) return undefined;
+    checkDueReminders();
+    notificationCheckRef.current = setInterval(checkDueReminders, 20000);
+    const onFocus = () => checkDueReminders();
+    const onVisible = () => { if (document.visibilityState === 'visible') checkDueReminders(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      if (notificationCheckRef.current) clearInterval(notificationCheckRef.current);
+      notificationCheckRef.current = null;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [stage, user, checkDueReminders]);
+
+  useEffect(() => {
+    if ('Notification' in window) setNotificationPermission(Notification.permission);
+  }, []);
+
+  const entry = { ...emptyEntry(), ...(data.entries[day] || {}) };
   const updateEntry = (patch) => setData((prev) => ({ ...prev, entries: { ...prev.entries, [day]: { ...(prev.entries[day] || emptyEntry()), ...patch } } }));
   const updateChecks = (id, value) => updateEntry({ checks: { ...entry.checks, [id]: value } });
   const allDays = useMemo(() => Object.keys(data.entries).sort(), [data.entries]);
@@ -351,7 +450,7 @@ function App() {
   };
   const importData = (file) => {
     if (!file) return;
-    const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(reader.result); if (!parsed.entries) throw new Error(); setData({ ...defaultState, ...parsed }); notify('Backup imported and will sync'); } catch { notify('That backup file could not be read'); } };
+    const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(reader.result); if (!parsed.entries) throw new Error(); setData({ ...defaultState, ...parsed, reminders: { ...defaultState.reminders, ...(parsed.reminders || {}), practices: { ...(parsed.reminders?.practices || {}) } }, settings: { ...defaultState.settings, ...(parsed.settings || {}) } }); notify('Backup imported and will sync'); } catch { notify('That backup file could not be read'); } };
     reader.readAsText(file);
   };
   const deleteEverything = async () => {
@@ -379,7 +478,7 @@ function App() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Leaf size={20}/></div><div><b>quietly</b><span>your personal space</span></div></div>
       <div className="side-label">YOUR SPACE</div>
-      {['Today', 'My progress', 'Journal'].map((t, i) => <button key={t} className={`nav-item ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{i === 0 ? <Sun size={18}/> : i === 1 ? <TrendingUp size={18}/> : <BookOpen size={18}/>}<span>{t}</span></button>)}
+      {['Today', 'Planner', 'My progress', 'Journal'].map((t) => <button key={t} className={`nav-item ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{t === 'Today' ? <Sun size={18}/> : t === 'Planner' ? <CalendarCheck size={18}/> : t === 'My progress' ? <TrendingUp size={18}/> : <BookOpen size={18}/>}<span>{t}</span></button>)}
       <div className="sidebar-bottom"><div className="privacy-mini"><LockKeyhole size={16}/><div><b>Encrypted private vault</b><span>Only your account can access it</span></div></div><button className="nav-item" onClick={() => setShowSettings(true)}><Settings2 size={18}/>Settings & backup</button></div>
     </aside>
     <main className="main-content">
@@ -395,11 +494,13 @@ function App() {
           <section className="section-block priorities-card"><div className="section-heading"><div><div className="eyebrow">GENTLE STRUCTURE</div><h2>Three things that matter</h2></div><Target size={20}/></div><p className="section-intro">A short list is enough. You can leave the rest for another day.</p>{entry.priorities.map((v, i) => <div className="priority-line" key={i}><span>0{i + 1}</span><input value={v} onChange={(e) => { const a = [...entry.priorities]; a[i] = e.target.value; updateEntry({ priorities: a }); }} placeholder={['One important work task', 'One thing for my health', 'One thing for home / relationships'][i]}/></div>)}</section>
           <div className="save-note"><CheckCircle2 size={16}/> Changes save on this device and sync to your other signed-in devices.</div>
         </>}
+        {tab === 'Planner' && <DayPlanner date={day} onShiftDay={shiftDay} onToday={() => setDay(todayKey())} entry={entry} onUpdateEntry={updateEntry} reminders={data.reminders || defaultState.reminders} onUpdateReminders={(reminders) => setData((p) => ({ ...p, reminders: { ...p.reminders, ...reminders } }))} notificationsEnabled={!!data.settings?.notificationsEnabled} notificationPermission={notificationPermission} onToggleNotifications={toggleNotifications} onSendTestNotification={sendTestNotification}/>}
         {tab === 'My progress' && <Progress data={data} days={last7} avg={average}/>}
         {tab === 'Journal' && <Journal data={data} setData={setData}/>}
       </div>
       <footer className="footer">QUIETLY · A PRIVATE PRACTICE IN SHOWING UP FOR YOURSELF</footer>
     </main>
+    <nav className="mobile-nav" aria-label="Main navigation">{['Today', 'Planner', 'My progress', 'Journal'].map((t) => <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{t === 'Today' ? <Sun size={18}/> : t === 'Planner' ? <CalendarCheck size={18}/> : t === 'My progress' ? <TrendingUp size={18}/> : <BookOpen size={18}/>}<span>{t === 'My progress' ? 'Progress' : t}</span></button>)}</nav>
     {showPrivacy && <Modal title="Your privacy matters" close={() => setShowPrivacy(false)}><div className="privacy-content"><div className="privacy-icon"><LockKeyhole size={25}/></div><h3>Your journal is encrypted before it leaves this device.</h3><p>Quietly uses your vault passphrase to encrypt your entries in your browser. Supabase stores the encrypted data so your devices can sync; it does not receive your vault passphrase or readable journal entries.</p><ul><li>One sign-in account; no public sign-up in this app</li><li>Row-level security limits database access to your account</li><li>Client-side AES-GCM encryption protects the stored content</li><li>Your vault passphrase cannot be reset by us; keep it safe</li></ul><p className="warning-text">Anyone who can unlock your device and your browser session may access the open app. Sign out on shared devices.</p></div></Modal>}
     {showSettings && <Modal title="Settings & backup" close={() => setShowSettings(false)}><div className="settings-content"><div className="setting-row"><div><b>Om chanting target</b><span>Set the daily target you are working towards.</span></div><select value={data.goals.omTarget} onChange={(e) => setData((p) => ({ ...p, goals: { ...p.goals, omTarget: Number(e.target.value) } }))}><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></div><div className="account-row"><div><b>{user?.email}</b><span>Signed in · encrypted cloud sync</span></div><button className="secondary-button compact" onClick={signOut}><LogOut size={15}/> Sign out</button></div><div className="backup-actions"><button className="primary-button" onClick={exportData}><Download size={16}/> Export my data</button><label className="secondary-button"><Upload size={16}/> Import backup<input type="file" accept="application/json" onChange={(e) => importData(e.target.files?.[0])} hidden/></label></div><div className="danger-zone"><b>Delete all my data</b><p>This permanently clears your entries from this device and the cloud vault.</p><button className="danger-button" onClick={deleteEverything}><Trash2 size={15}/> Delete my data</button></div><p className="tiny-legal">Exported JSON backups are not encrypted. Store them somewhere private. The vault passphrase is required on each new device.</p></div></Modal>}
     {toast && <div className="toast"><CheckCircle2 size={16}/>{toast}</div>}
@@ -413,7 +514,82 @@ function AuthScreen({ email, setEmail, password, setPassword, busy, error, onSub
 function VaultScreen({ mode, email, password, setPassword, confirm, setConfirm, busy, error, onSubmit, onSignOut }) { return <div className="gate-shell"><div className="gate-card auth-card"><Brand/><div className="gate-icon"><KeyRound size={25}/></div><div className="eyebrow">{mode === 'create' ? 'CREATE YOUR PRIVATE VAULT' : 'UNLOCK YOUR PRIVATE VAULT'}</div><h1>{mode === 'create' ? 'Choose a vault passphrase.' : 'Your data is encrypted.'}</h1><p>{mode === 'create' ? 'This separate passphrase encrypts your journal and daily check-ins before syncing. Use the same passphrase on your phone and computer.' : 'Enter the same vault passphrase you used on your first device. It is never sent to the server.'}</p><form onSubmit={onSubmit} className="gate-form"><label>Vault passphrase<input type="password" autoComplete="new-password" required minLength={mode === 'create' ? 10 : 1} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'create' ? 'At least 10 characters' : 'Your vault passphrase'}/></label>{mode === 'create' && <label>Confirm vault passphrase<input type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Enter it again"/></label>}{error && <div className="form-error"><AlertCircle size={16}/>{error}</div>}<button className="primary-button block-button" disabled={busy}>{busy ? 'Securing your vault…' : mode === 'create' ? 'Create encrypted vault' : 'Unlock vault'}</button></form><div className="gate-footnote"><ShieldCheck size={15}/> Signed in as {email}. Your vault passphrase is not recoverable, so keep it safe.</div><button className="text-button" onClick={onSignOut}>Sign out</button></div></div>; }
 function MessageScreen({ title, message, action, onAction, onSignOut }) { return <div className="gate-shell"><div className="gate-card auth-card"><Brand/><div className="gate-icon"><CloudOff size={25}/></div><h1>{title}</h1><p>{message}</p><button className="primary-button block-button" onClick={onAction}>{action}</button><button className="text-button" onClick={onSignOut}>Sign out</button></div></div>; }
 function Scale({ label, value, onChange, low, high }) { return <div className="scale-card"><div className="scale-title">{label}</div><div className="scale-buttons">{[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => onChange(n)} className={value === n ? 'selected' : ''}>{n}</button>)}</div><div className="scale-labels"><span>{low}</span><span>{high}</span></div></div>; }
-function Progress({ data, days, avg }) { const records = days.map((k) => ({ key: k, entry: data.entries[k] })); const count = records.filter((x) => x.entry).length; const totalOm = Object.values(data.entries).reduce((s, e) => s + (Number(e.omMinutes) || 0), 0); const totalBreath = Object.values(data.entries).reduce((s, e) => s + (Number(e.breathingMinutes) || 0), 0); return <><div className="page-intro"><div className="eyebrow">LOOK BACK WITH KINDNESS</div><h1>Your progress,<br/><em>not your perfection.</em></h1><p>Notice patterns over time. A difficult day doesn't erase the work you've done.</p></div><div className="metric-grid"><Metric label="Check-in days" value={count} suffix="/ 7"/><Metric label="Om chanting" value={totalOm} suffix=" min total"/><Metric label="Breathing" value={totalBreath} suffix=" min total"/></div><section className="section-block"><div className="section-heading"><div><div className="eyebrow">LAST 7 DAYS</div><h2>Daily practices completed</h2></div></div><div className="week-chart">{records.map((r) => { const n = r.entry ? practices.filter((p) => r.entry.checks?.[p.id]).length : 0; return <div className="bar-column" key={r.key}><div className="bar-value">{n || ''}</div><div className="bar-track"><div className="bar-fill" style={{ height: `${n / 8 * 100}%` }}/></div><span>{new Date(`${r.key}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short' }).slice(0, 2)}</span></div>; })}</div><p className="chart-caption">Number of daily practices marked complete. Empty days simply mean no entry was recorded.</p></section><section className="section-block"><div className="section-heading"><div><div className="eyebrow">YOUR CHECK-INS</div><h2>Average self-ratings</h2></div></div><div className="averages-grid"><Average label="Inner peace" value={avg('peace')}/><Average label="Focus" value={avg('focus')}/><Average label="Overthinking" value={avg('overthinking')}/><Average label="Mood" value={avg('mood')}/></div><p className="chart-caption">Ratings are personal observations, not a diagnosis or a score. For overthinking, a lower number means less overthinking.</p></section><section className="section-block insight-card"><Sparkles size={19}/><div><b>Look for your own patterns</b><p>For example, do days with chanting also tend to feel calmer? Does planning help you focus? Quietly records your check-ins but does not claim that one practice caused a change.</p></div></section></>; }
+function DayPlanner({ date, onShiftDay, onToday, entry, onUpdateEntry, reminders, onUpdateReminders, notificationsEnabled, notificationPermission, onToggleNotifications, onSendTestNotification }) {
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskTime, setTaskTime] = useState('');
+  const [taskReminder, setTaskReminder] = useState(true);
+  const tasks = entry.plannerTasks || [];
+  const sortedTasks = [...tasks].sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+  const completed = tasks.filter((task) => task.done).length;
+
+  const addTask = (event) => {
+    event.preventDefault();
+    if (!taskTitle.trim()) return;
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    onUpdateEntry({ plannerTasks: [...tasks, { id, title: taskTitle.trim(), time: taskTime, reminderTime: taskTime, reminderEnabled: Boolean(taskReminder && taskTime), done: false, createdAt: Date.now() }] });
+    setTaskTitle(''); setTaskTime(''); setTaskReminder(true);
+  };
+  const updateTask = (id, patch) => onUpdateEntry({ plannerTasks: tasks.map((task) => task.id === id ? { ...task, ...patch } : task) });
+  const removeTask = (id) => onUpdateEntry({ plannerTasks: tasks.filter((task) => task.id !== id) });
+  const setPracticeReminder = (practiceId, patch) => {
+    const current = reminders?.practices?.[practiceId] || { enabled: false, time: '09:00' };
+    onUpdateReminders({ practices: { ...(reminders?.practices || {}), [practiceId]: { ...current, ...patch } } });
+  };
+  const notificationsActive = notificationsEnabled && notificationPermission === 'granted';
+  const permissionText = notificationPermission === 'unsupported'
+    ? 'This browser does not support web notifications.'
+    : notificationPermission === 'denied'
+      ? 'Notifications are blocked by your browser. Allow them in your browser or device settings, then return here.'
+      : notificationPermission === 'default'
+        ? 'Allow notifications on this device to receive reminders.'
+        : notificationsEnabled
+          ? 'Notifications are enabled on this device.'
+          : 'Your reminders are saved, but notifications are currently paused.';
+
+  return <>
+    <div className="page-intro planner-intro"><div className="eyebrow">MAKE SPACE FOR WHAT MATTERS</div><h1>Plan your day,<br/><em>one thing at a time.</em></h1><p>Give the day a gentle shape. You can adjust it as life happens.</p></div>
+    <div className="day-switch planner-day-switch"><button onClick={() => onShiftDay(-1)} aria-label="Previous day"><ChevronLeft size={17}/></button><span>{date === todayKey() ? 'Today' : dateLabel(date)}</span><button onClick={() => onShiftDay(1)} aria-label="Next day"><ChevronRight size={17}/></button><button className="today-link" onClick={onToday}>Go to today</button></div>
+    <section className="planner-overview">
+      <div><div className="eyebrow">TODAY'S PLAN</div><div className="planner-count">{completed}<span> / {tasks.length} tasks complete</span></div><div className="progress-track"><div style={{ width: `${tasks.length ? completed / tasks.length * 100 : 0}%` }}/></div></div>
+      <div className="planner-date-chip"><CalendarCheck size={20}/><span>{dateLabel(date)}</span></div>
+    </section>
+    <section className="section-block planner-section">
+      <div className="section-heading"><div><div className="eyebrow">YOUR PLAN</div><h2>Tasks for the day</h2></div><span className="muted-count">{tasks.length} planned</span></div>
+      <form className="task-composer" onSubmit={addTask}>
+        <label className="task-title-field">What would you like to do?<input value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="e.g. Finish the design review" maxLength={120}/></label>
+        <label className="task-time-field">Time<input type="time" value={taskTime} onChange={(e) => setTaskTime(e.target.value)}/></label>
+        <label className="task-reminder-option"><input type="checkbox" checked={taskReminder} disabled={!taskTime} onChange={(e) => setTaskReminder(e.target.checked)}/> Remind me</label>
+        <button className="primary-button" type="submit" disabled={!taskTitle.trim()}><Plus size={16}/> Add task</button>
+      </form>
+      {sortedTasks.length === 0 ? <div className="empty-state planner-empty"><ListChecks size={25}/><b>Your day is open.</b><span>Add a few tasks to give it structure without overloading it.</span></div> : <div className="planner-task-list">{sortedTasks.map((task) => <article key={task.id} className={`planner-task ${task.done ? 'task-done' : ''}`}>
+        <button className={`task-check ${task.done ? 'checked' : ''}`} onClick={() => updateTask(task.id, { done: !task.done })} aria-label={task.done ? 'Mark task incomplete' : 'Complete task'}>{task.done ? <Check size={15}/> : null}</button>
+        <div className="planner-task-copy"><b>{task.title}</b><span>{task.time ? <><Clock3 size={13}/> {task.time}</> : 'No time set'}{task.reminderEnabled && task.reminderTime ? <><Bell size={12}/> Reminder at {task.reminderTime}</> : null}</span></div>
+        <button className="task-delete" onClick={() => removeTask(task.id)} aria-label="Delete task"><Trash2 size={15}/></button>
+      </article>)}</div>}
+    </section>
+    <section className="section-block priorities-card planner-priorities">
+      <div className="section-heading"><div><div className="eyebrow">THREE THINGS THAT MATTER</div><h2>Your priorities</h2></div><Target size={20}/></div>
+      <p className="section-intro">Keep the list small. These priorities are also visible on your Today page.</p>
+      {(entry.priorities || ['', '', '']).map((value, index) => <div className="priority-line" key={index}><span>0{index + 1}</span><input value={value} onChange={(e) => { const next = [...(entry.priorities || ['', '', ''])]; next[index] = e.target.value; onUpdateEntry({ priorities: next }); }} placeholder={['One important work task', 'One thing for my health', 'One thing for home / relationships'][index]}/></div>)}
+    </section>
+    <section className="section-block reminder-section">
+      <div className="section-heading"><div><div className="eyebrow">GENTLE NUDGES</div><h2>Daily practice reminders</h2><p className="section-intro">Choose which habits you want Quietly to remind you about, and when.</p></div><Bell size={21}/></div>
+      <div className="notification-control"><div className="notification-control-copy"><b>{notificationsActive ? 'Notifications are on' : 'Notifications are paused on this device'}</b><span>{permissionText}</span></div><div className="notification-actions"><button className={notificationsActive ? 'secondary-button' : 'primary-button'} onClick={onToggleNotifications} disabled={notificationPermission === 'unsupported' || notificationPermission === 'denied'}>{notificationsActive ? 'Pause reminders' : notificationPermission === 'default' ? 'Allow notifications' : 'Turn on reminders'}</button>{notificationPermission === 'granted' && <button className="secondary-button" onClick={onSendTestNotification}>Send test</button>}</div></div>
+      <div className="practice-reminder-list">{practices.map((practice) => {
+        const reminder = reminders?.practices?.[practice.id] || { enabled: false, time: '09:00' };
+        const Icon = practice.icon;
+        return <div className="practice-reminder-row" key={practice.id}>
+          <div className="reminder-practice"><span className="practice-icon"><Icon size={17}/></span><div><b>{practice.title}</b><small>{practice.detail}</small></div></div>
+          <label className="reminder-toggle"><input type="checkbox" checked={!!reminder.enabled} onChange={(e) => setPracticeReminder(practice.id, { enabled: e.target.checked, time: reminder.time || '09:00' })}/><span>On</span></label>
+          <input className="reminder-time" type="time" value={reminder.time || '09:00'} disabled={!reminder.enabled} onChange={(e) => setPracticeReminder(practice.id, { time: e.target.value })} aria-label={`${practice.title} reminder time`}/>
+        </div>;
+      })}</div>
+      <p className="notification-limitation">Reminders are stored in your encrypted vault and work across your signed-in devices as settings. Notifications are delivered by the device where Quietly is open. Browsers may pause timers when the app is in the background, and reminders are not guaranteed if the app is fully closed. Reliable closed-app push reminders would require an additional push service and server-side scheduler.</p>
+    </section>
+  </>;
+}
+
+function Progress({ data, days, avg }) { const records = days.map((k) => ({ key: k, entry: data.entries[k] })); const count = records.filter((x) => x.entry).length; const totalOm = Object.values(data.entries).reduce((s, e) => s + (Number(e.omMinutes) || 0), 0); const totalBreath = Object.values(data.entries).reduce((s, e) => s + (Number(e.breathingMinutes) || 0), 0); return <><div className="page-intro"><div className="eyebrow">LOOK BACK WITH KINDNESS</div><h1>Your progress,<br/><em>not your perfection.</em></h1><p>Notice patterns over time. A difficult day doesn't erase the work you've done.</p></div><div className="metric-grid"><Metric label="Check-in days" value={count} suffix="/ 7"/><Metric label="Om chanting" value={totalOm} suffix=" min total"/><Metric label="Breathing" value={totalBreath} suffix=" min total"/><Metric label="Tasks completed" value={records.reduce((sum, r) => sum + (r.entry?.plannerTasks || []).filter((task) => task.done).length, 0)} suffix={` / ${records.reduce((sum, r) => sum + (r.entry?.plannerTasks || []).length, 0)} planned`}/></div><section className="section-block"><div className="section-heading"><div><div className="eyebrow">LAST 7 DAYS</div><h2>Daily practices completed</h2></div></div><div className="week-chart">{records.map((r) => { const n = r.entry ? practices.filter((p) => r.entry.checks?.[p.id]).length : 0; return <div className="bar-column" key={r.key}><div className="bar-value">{n || ''}</div><div className="bar-track"><div className="bar-fill" style={{ height: `${n / 8 * 100}%` }}/></div><span>{new Date(`${r.key}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short' }).slice(0, 2)}</span></div>; })}</div><p className="chart-caption">Number of daily practices marked complete. Empty days simply mean no entry was recorded.</p></section><section className="section-block"><div className="section-heading"><div><div className="eyebrow">YOUR CHECK-INS</div><h2>Average self-ratings</h2></div></div><div className="averages-grid"><Average label="Inner peace" value={avg('peace')}/><Average label="Focus" value={avg('focus')}/><Average label="Overthinking" value={avg('overthinking')}/><Average label="Mood" value={avg('mood')}/></div><p className="chart-caption">Ratings are personal observations, not a diagnosis or a score. For overthinking, a lower number means less overthinking.</p></section><section className="section-block insight-card"><Sparkles size={19}/><div><b>Look for your own patterns</b><p>For example, do days with chanting also tend to feel calmer? Does planning help you focus? Quietly records your check-ins but does not claim that one practice caused a change.</p></div></section></>; }
 function Metric({ label, value, suffix }) { return <div className="metric-card"><span>{label}</span><b>{value}<small>{suffix}</small></b></div>; }
 function Average({ label, value }) { return <div className="average-card"><span>{label}</span><b>{value}<small> / 5</small></b></div>; }
 function Journal({ data, setData }) { const notes = data.notes || []; const [draft, setDraft] = useState(''); const [title, setTitle] = useState(''); const add = () => { if (!draft.trim()) return; setData((p) => ({ ...p, notes: [{ id: Date.now(), date: todayKey(), title: title.trim() || 'A reflection', body: draft.trim() }, ...(p.notes || [])] })); setDraft(''); setTitle(''); }; return <><div className="page-intro"><div className="eyebrow">A PRIVATE PLACE TO UNLOAD</div><h1>Make room for<br/><em>what matters.</em></h1><p>Write without editing yourself. Your reflections are encrypted before syncing.</p></div><section className="section-block journal-editor"><label>Title (optional)<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="A thought to put down"/></label><label>Your reflection<textarea rows="5" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="What is on your mind? What are you learning to release?"/></label><button className="primary-button" onClick={add} disabled={!draft.trim()}><Plus size={16}/> Save reflection</button></section><section className="section-block"><div className="section-heading"><div><div className="eyebrow">YOUR NOTES</div><h2>Past reflections</h2></div><span className="muted-count">{notes.length} saved</span></div>{notes.length === 0 ? <div className="empty-state"><BookOpen size={25}/><b>Your journal starts here.</b><span>When you want to clear your mind, write a few lines.</span></div> : <div className="journal-list">{notes.map((n) => <article className="journal-entry" key={n.id}><div className="journal-entry-top"><span>{dateLabel(n.date)}</span><button onClick={() => setData((p) => ({ ...p, notes: p.notes.filter((x) => x.id !== n.id) }))} aria-label="Delete reflection"><Trash2 size={15}/></button></div><b>{n.title}</b><p>{n.body}</p></article>)}</div>}</section></>; }
